@@ -24,18 +24,23 @@ final class RailBeetleResourceTest {
     }
 
     @Test void everyMachineryItemHasANameModelAndTooltip() throws IOException {
-        String lang = resource("/assets/better_rail_beetle/lang/en_us.json");
+        var lang = JsonParser.parseString(resource("/assets/better_rail_beetle/lang/en_us.json"))
+                .getAsJsonObject();
         for (EngineKind kind : EngineKind.values()) {
-            assertTrue(lang.contains("\"engine.better_rail_beetle." + kind.id() + "\""));
+            assertTrue(lang.has("engine.better_rail_beetle." + kind.id()));
             if (kind.builtIn()) continue;
             assertNotNull(getClass().getResource("/assets/better_rail_beetle/models/item/" + kind.id() + ".json"));
-            assertTrue(lang.contains("\"item.better_rail_beetle." + kind.id() + "\""));
-            assertTrue(lang.contains("\"tooltip.better_rail_beetle.engine." + kind.id() + "\""));
+            assertTrue(lang.has("item.better_rail_beetle." + kind.id()));
+            String description = "tooltip.better_rail_beetle.engine." + kind.id();
+            assertTrue(lang.has(description), description);
+            assertTrue(lang.has(description + ".detail"), description + ".detail");
         }
         for (ModuleKind kind : ModuleKind.values()) {
             assertNotNull(getClass().getResource("/assets/better_rail_beetle/models/item/" + kind.id() + ".json"));
-            assertTrue(lang.contains("\"item.better_rail_beetle." + kind.id() + "\""));
-            assertTrue(lang.contains("\"tooltip.better_rail_beetle.module." + kind.id() + "\""));
+            assertTrue(lang.has("item.better_rail_beetle." + kind.id()));
+            String description = "tooltip.better_rail_beetle.module." + kind.id();
+            assertTrue(lang.has(description), description);
+            assertTrue(lang.has(description + ".detail"), description + ".detail");
         }
     }
 

@@ -39,6 +39,9 @@ public final class EngineItem extends Item {
             tooltip.add(Component.translatable("tooltip.better_rail_beetle.engine.water",
                     stack.getOrCreateTag().getInt(STEAM_WATER_TAG), 8_000).withStyle(ChatFormatting.AQUA));
         }
-        tooltip.add(Component.translatable("tooltip.better_rail_beetle.engine." + kind.id()).withStyle(ChatFormatting.GRAY));
+        String description = "tooltip.better_rail_beetle.engine." + kind.id();
+        tooltip.add(Component.translatable(description).withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable(description + ".detail").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("tooltip.better_rail_beetle.install_stopped").withStyle(ChatFormatting.DARK_GRAY));
     }
 }

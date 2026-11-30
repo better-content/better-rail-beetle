@@ -41,7 +41,9 @@ public final class ModuleItem extends Item {
             tooltip.add(Component.literal(property.replace('_', ' ') + ": "
                     + String.format(java.util.Locale.ROOT, "%.2f", rating) + "x").withStyle(ChatFormatting.AQUA));
         }
-        tooltip.add(Component.translatable("tooltip.better_rail_beetle.module." + kind.id()).withStyle(ChatFormatting.GRAY));
+        String description = "tooltip.better_rail_beetle.module." + kind.id();
+        tooltip.add(Component.translatable(description).withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable(description + ".detail").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.better_rail_beetle.install_stopped").withStyle(ChatFormatting.DARK_GRAY));
     }
 }
