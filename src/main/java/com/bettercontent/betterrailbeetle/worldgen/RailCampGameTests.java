@@ -127,7 +127,9 @@ public final class RailCampGameTests {
                         helper.assertTrue(beetle.activeRoute() != null, "Camp route must select normally");
                     })
                     .thenWaitUntil(() -> helper.assertTrue(beetle.position().distanceTo(start) >= 1.5
-                            && freight.position().distanceTo(freightStart) > 0.5, "Consist must leave the excavated camp toward the cave"))
+                            && freight.position().distanceTo(freightStart) > 0.5, "Consist must leave the excavated camp toward the cave; mode=" + beetle.mode()
+                            + ", beetleTravel=" + beetle.position().distanceTo(start) + ", freightTravel=" + freight.position().distanceTo(freightStart)
+                            + ", progress=" + beetle.activeStep() + ", active=" + beetle.activeRoute()))
                     .thenExecute(() -> helper.assertTrue(beetle.railCount() < 64, "Departure must use found supplies"))
                     .thenSucceed();
         });

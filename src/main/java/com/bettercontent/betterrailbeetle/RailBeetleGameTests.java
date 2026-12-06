@@ -156,12 +156,12 @@ public final class RailBeetleGameTests {
     @GameTest(templateNamespace = RailBeetleMod.MOD_ID, template = TEMPLATE, timeoutTicks = 100)
     public static void plannerAddsShortestRouteBesideBeacon(GameTestHelper helper) {
         BlockPos origin = helper.absolutePos(new BlockPos(4, 2, 4));
-        prepareSouthCorridor(helper, origin, 7);
-        BlockPos beacon = origin.south(7);
+        prepareSouthCorridor(helper, origin, 16);
+        BlockPos beacon = origin.south(16);
         helper.getLevel().setBlockAndUpdate(beacon, RailBeetleRegistries.ROUTE_BEACON.get().defaultBlockState());
 
         TerrainRoutePlanner.Session session = TerrainRoutePlanner.begin(
-                helper.getLevel(), origin, Direction.SOUTH, 8, 44L);
+                helper.getLevel(), origin, Direction.SOUTH, 16, 44L);
         while (!session.advance(4_096)) {
             // Complete the bounded mesh/search synchronously.
         }
@@ -174,9 +174,23 @@ public final class RailBeetleGameTests {
                 "beacon proposal must end on the shortest legal adjacent rail position");
         helper.assertTrue(TerrainRoutePlanner.isRouteStillValid(helper.getLevel(), route),
                 "beacon proposal must pass ordinary route validation while its target exists");
+        RouteProposal survey = session.proposals().get(0);
+        helper.assertTrue(survey.kind() == RouteKind.SURVEY && survey.endpoint().equals(origin.south(7)),
+                "survey should leave eight rails of forward track rather than stop one short of the beacon approach");
         helper.getLevel().removeBlock(beacon, false);
         helper.assertTrue(!TerrainRoutePlanner.isRouteStillValid(helper.getLevel(), route),
                 "removing a beacon before selection must invalidate its proposal");
+
+        helper.getLevel().setBlockAndUpdate(beacon, RailBeetleRegistries.ROUTE_BEACON.get().defaultBlockState());
+        for (RouteStep step : survey.steps()) {
+            helper.getLevel().setBlockAndUpdate(step.railPos(), Blocks.RAIL.defaultBlockState());
+        }
+        TerrainRoutePlanner.Session next = TerrainRoutePlanner.begin(
+                helper.getLevel(), survey.endpoint(), Direction.SOUTH, 8, 45L);
+        while (!next.advance(4_096)) Thread.onSpinWait();
+        helper.assertTrue(next.proposals().stream().anyMatch(proposal -> proposal.kind() == RouteKind.BEACON
+                        && proposal.railCount() == 8 && TerrainRoutePlanner.isRouteStillValid(helper.getLevel(), proposal)),
+                "after laying the survey track, the next survey must actually reach the beacon in eight rails");
         helper.succeed();
     }
 
@@ -1295,16 +1309,18 @@ public final class RailBeetleGameTests {
         BlockPos cursor = origin;
         path.add(cursor);
         Direction[] directions = {Direction.SOUTH, Direction.EAST, Direction.NORTH, Direction.EAST,
-                Direction.SOUTH, Direction.EAST, Direction.NORTH, Direction.EAST, Direction.SOUTH};
-        int[] lengths = {10, 3, 10, 3, 10, 3, 10, 3, 12};
+                Direction.SOUTH, Direction.EAST, Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST,
+                Direction.SOUTH, Direction.EAST, Direction.NORTH, Direction.WEST};
+        // The 64th rail has room for a full follow-on leg, not a wall at the rail cap.
+        int[] lengths = {10, 3, 10, 3, 10, 3, 10, 3, 13, 12, 3, 18, 19, 11};
         for (int segment = 0; segment < directions.length; segment++) {
             for (int step = 0; step < lengths[segment]; step++) {
                 cursor = cursor.relative(directions[segment]);
                 path.add(cursor);
             }
         }
-        for (int x = -1; x <= 13; x++) {
-            for (int z = -1; z <= 13; z++) {
+        for (int x = -1; x <= 19; x++) {
+            for (int z = -4; z <= 17; z++) {
                 BlockPos rail = origin.offset(x, 0, z);
                 helper.getLevel().setBlockAndUpdate(rail.below(), Blocks.STONE.defaultBlockState());
                 helper.getLevel().setBlockAndUpdate(rail,

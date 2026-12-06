@@ -10,8 +10,8 @@ public final class RailBeetleConfig {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder.push("routing");
         ROUTE_RAIL_CAP = builder
-                .comment("Maximum number of new rails in each proposed route.")
-                .defineInRange("routeRailCap", 64, 8, 256);
+                .comment("Server ceiling for both a route and its continuation lookahead. Survey upgrades allow 64, 128 or 192 rails per leg.")
+                .defineInRange("routeRailCap", 192, 8, 256);
         builder.pop();
         SERVER_SPEC = builder.build();
     }

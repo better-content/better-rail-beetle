@@ -39,6 +39,9 @@ public final class CreateCompat {
     }
 
     private static final class Loaded {
+        private static final com.mojang.authlib.GameProfile SIDING_PROFILE = new com.mojang.authlib.GameProfile(
+                java.util.UUID.fromString("5714f999-83dc-445e-a151-e3320ef30532"), "[BeetleSiding]");
+
         private Loaded() {}
 
         private static boolean ensureCoupled(AbstractMinecart first, AbstractMinecart second) {
@@ -47,8 +50,11 @@ public final class CreateCompat {
             for (boolean side : new boolean[]{false, true}) {
                 if (second.getUUID().equals(controller.getCoupledCart(side))) return true;
             }
+            if (!(first.level() instanceof net.minecraft.server.level.ServerLevel level)) return false;
+            // Create interprets a null actor as a contraption joint, not a handheld coupling.
+            var actor = net.minecraftforge.common.util.FakePlayerFactory.get(level, SIDING_PROFILE);
             return com.simibubi.create.content.contraptions.minecart.CouplingHandler.tryToCoupleCarts(
-                    null, first.level(), first.getId(), second.getId());
+                    actor, level, first.getId(), second.getId());
         }
 
         private static void setExternallyStalled(AbstractMinecart cart, boolean stalled) {

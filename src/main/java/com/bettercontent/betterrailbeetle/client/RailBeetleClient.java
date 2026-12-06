@@ -34,11 +34,9 @@ import java.util.Map;
 
 public final class RailBeetleClient {
     private static final int[][] COLORS = {
-            {101, 184, 176}, {143, 163, 91}, {214, 154, 69}, {168, 115, 149},
-            {112, 141, 177}, {212, 192, 106}, {184, 98, 82}
+            {0, 255, 255}, {128, 255, 0}, {255, 142, 0}, {255, 55, 230},
+            {60, 145, 255}, {255, 247, 0}, {255, 65, 65}
     };
-    private static final int[] RUST = {145, 102, 72};
-    private static final int[] WOOD = {126, 98, 67};
     private static final int[] PALE_WOOD = {188, 151, 96};
     private static final int[] BRASS = {226, 178, 76};
     private static final int[] CHARCOAL = {35, 28, 23};
@@ -188,7 +186,7 @@ public final class RailBeetleClient {
                     }
                     for (RouteOverlayGeometry.Segment segment : geometry.supports()) {
                         if (segment.midpoint().distanceToSqr(camera) <= OCCLUDED_RANGE_SQR) {
-                            line(occluded, matrix, normal, segment.from(), segment.to(), PALE_WOOD, 0.22f);
+                            line(occluded, matrix, normal, segment.from(), segment.to(), accent, 0.22f);
                         }
                     }
                     for (RouteOverlayGeometry.Segment segment : geometry.pennant()) {
@@ -231,16 +229,16 @@ public final class RailBeetleClient {
                                         boolean highlighted, float pulse) {
             if (highlighted) {
                 for (RouteOverlayGeometry.Segment segment : track.rails()) {
-                    outlinedLine(consumer, matrix, normal, segment, BRASS, pulse);
+                    outlinedLine(consumer, matrix, normal, segment, accent, pulse);
                 }
                 for (RouteOverlayGeometry.Segment segment : track.sleepers()) {
-                    outlinedLine(consumer, matrix, normal, segment, PALE_WOOD, pulse * 0.88f);
+                    outlinedLine(consumer, matrix, normal, segment, accent, pulse * 0.88f);
                 }
                 for (RouteOverlayGeometry.Segment segment : track.ties()) {
                     outlinedLine(consumer, matrix, normal, segment, accent, pulse);
                 }
                 for (RouteOverlayGeometry.Segment segment : track.supports()) {
-                    outlinedLine(consumer, matrix, normal, segment, PALE_WOOD, pulse * 0.78f);
+                    outlinedLine(consumer, matrix, normal, segment, accent, pulse * 0.78f);
                 }
                 for (RouteOverlayGeometry.Segment segment : track.pennant()) {
                     outlinedLine(consumer, matrix, normal, segment, accent, pulse);
@@ -248,16 +246,16 @@ public final class RailBeetleClient {
                 return;
             }
             for (RouteOverlayGeometry.Segment segment : track.rails()) {
-                line(consumer, matrix, normal, segment.from(), segment.to(), RUST, 0.42f);
+                line(consumer, matrix, normal, segment.from(), segment.to(), accent, 0.88f);
             }
             for (RouteOverlayGeometry.Segment segment : track.sleepers()) {
-                line(consumer, matrix, normal, segment.from(), segment.to(), WOOD, 0.34f);
+                line(consumer, matrix, normal, segment.from(), segment.to(), accent, 0.64f);
             }
             for (RouteOverlayGeometry.Segment segment : track.ties()) {
                 line(consumer, matrix, normal, segment.from(), segment.to(), accent, 0.72f);
             }
             for (RouteOverlayGeometry.Segment segment : track.supports()) {
-                line(consumer, matrix, normal, segment.from(), segment.to(), WOOD, 0.38f);
+                line(consumer, matrix, normal, segment.from(), segment.to(), accent, 0.68f);
             }
             for (RouteOverlayGeometry.Segment segment : track.pennant()) {
                 line(consumer, matrix, normal, segment.from(), segment.to(), accent, 0.78f);

@@ -55,7 +55,7 @@ public final class SidingMarker extends BlockEntity {
             if (existing instanceof AbstractMinecart cart) { carts[i] = cart; continue; }
             // A previously spawned vehicle that disappeared is not permission to mint another.
             if ((spawnedMask & (1 << i)) != 0) { complete = true; setChanged(); return; }
-            BlockPos rail = SidingPiece.position(origin, heading, 1 - 3*i, 0);
+            BlockPos rail = SidingPiece.position(origin, heading, 1 - 2*i, 0);
             // If the site was disturbed before initialization, abandon it rather than repair player changes.
             if (!level.getBlockState(rail).is(Blocks.RAIL)) { complete = true; setChanged(); return; }
             AbstractMinecart cart = switch (i) {

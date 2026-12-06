@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -20,7 +21,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,6 +36,7 @@ import java.util.stream.IntStream;
 public final class TerrainRoutePlanner {
     public static final int MINIMUM_NODE_CAP = 262_144;
     private static final int MAX_BEACON_ROUTES = 3;
+    private static final int PROBE_NODES_PER_RAIL = 4;
     private static final int SEARCH_THREADS = Math.max(1,
             Math.min(8, Runtime.getRuntime().availableProcessors() - 1));
     private static final ForkJoinPool SEARCH_POOL = new ForkJoinPool(SEARCH_THREADS, pool -> {
@@ -98,7 +100,9 @@ public final class TerrainRoutePlanner {
             this.supportDepth = Math.max(1, Math.min(32, supportDepth));
             this.bridgeWidth = Math.max(1, Math.min(12, bridgeWidth));
             this.parallel = parallel;
-            this.meshBuilder = new TerrainMeshBuilder(level, origin, this.railCap, this.supportDepth);
+            // Sample beyond the rail cap so a full-length route isn't mistaken for a dead end.
+            int meshRadius = 2 * this.railCap;
+            this.meshBuilder = new TerrainMeshBuilder(level, origin, meshRadius, this.supportDepth);
         }
 
         public boolean advance(int nodeBudget) {
@@ -160,10 +164,10 @@ public final class TerrainRoutePlanner {
         private final int railCap;
         private final int supportDepth;
         private final ArrayDeque<MeshPoint> frontier = new ArrayDeque<>();
-        private final Map<BlockPos, Integer> queuedDepth = new HashMap<>();
-        private final Map<BlockPos, Placement> placements = new HashMap<>();
-        private final Set<BlockPos> blocked = new HashSet<>();
-        private final Map<BlockPos, WorldCell> world = new HashMap<>();
+        // Build the packed snapshot directly: two full legs can cover four times the area of one.
+        private final LongOpenHashSet seen = new LongOpenHashSet();
+        private final Long2ObjectOpenHashMap<Placement> placements = new Long2ObjectOpenHashMap<>();
+        private final Long2ByteOpenHashMap world = new Long2ByteOpenHashMap();
         private final Set<BlockPos> beacons = new HashSet<>();
 
         private TerrainMeshBuilder(Level level, BlockPos origin, int railCap, int supportDepth) {
@@ -171,7 +175,8 @@ public final class TerrainRoutePlanner {
             this.origin = origin.immutable();
             this.railCap = railCap;
             this.supportDepth = supportDepth;
-            enqueue(this.origin, 0);
+            seen.add(this.origin.asLong());
+            frontier.addLast(new MeshPoint(this.origin, 0));
         }
 
         private boolean advance(int budget) {
@@ -182,32 +187,18 @@ public final class TerrainRoutePlanner {
                 for (Direction direction : Direction.Plane.HORIZONTAL) {
                     for (int dy = -1; dy <= 1; dy++) {
                         BlockPos candidate = point.pos.relative(direction).offset(0, dy, 0).immutable();
-                        Placement placement = classify(candidate);
-                        if (placement == null) continue;
-                        enqueue(candidate, point.depth + 1);
+                        // FIFO expansion visits each position first at its shortest mesh distance.
+                        long key = candidate.asLong();
+                        if (!seen.add(key)) continue;
+                        Placement placement = inspectPlacement(level, candidate, supportDepth);
+                        if (placement != null) {
+                            placements.put(key, placement);
+                            frontier.addLast(new MeshPoint(candidate, point.depth + 1));
+                        }
                     }
                 }
             }
             return frontier.isEmpty();
-        }
-
-        @Nullable
-        private Placement classify(BlockPos pos) {
-            Placement known = placements.get(pos);
-            if (known != null) return known;
-            if (blocked.contains(pos)) return null;
-            Placement placement = inspectPlacement(level, pos, supportDepth);
-            sampleHalo(pos);
-            if (placement == null) blocked.add(pos);
-            else placements.put(pos, placement);
-            return placement;
-        }
-
-        private void enqueue(BlockPos pos, int depth) {
-            Integer old = queuedDepth.get(pos);
-            if (old != null && old <= depth) return;
-            queuedDepth.put(pos, depth);
-            frontier.addLast(new MeshPoint(pos.immutable(), depth));
         }
 
         private void sampleHalo(BlockPos pos) {
@@ -219,31 +210,25 @@ public final class TerrainRoutePlanner {
         }
 
         private void sampleWorld(BlockPos pos) {
-            BlockPos immutable = pos.immutable();
-            if (world.containsKey(immutable)) return;
-            if (!level.isLoaded(immutable)) {
-                world.put(immutable, new WorldCell(false, false));
+            long key = pos.asLong();
+            if (world.containsKey(key)) return;
+            if (!level.isLoaded(pos)) {
+                world.put(key, (byte) 0);
                 return;
             }
-            BlockState state = level.getBlockState(immutable);
-            if (state.is(RailBeetleRegistries.ROUTE_BEACON.get())) beacons.add(immutable);
-            world.put(immutable, new WorldCell(true, BaseRailBlock.isRail(state)));
+            BlockState state = level.getBlockState(pos);
+            if (state.is(RailBeetleRegistries.ROUTE_BEACON.get())) beacons.add(pos.immutable());
+            world.put(key, (byte) (BaseRailBlock.isRail(state) ? 2 : 1));
         }
 
         private TerrainMesh freeze() {
             if (!frontier.isEmpty()) throw new IllegalStateException("Terrain mesh is incomplete");
-            Long2ObjectOpenHashMap<Placement> packedPlacements = new Long2ObjectOpenHashMap<>(placements.size());
-            placements.forEach((pos, placement) -> packedPlacements.put(pos.asLong(), placement));
-            Long2ByteOpenHashMap packedWorld = new Long2ByteOpenHashMap(world.size());
-            world.forEach((pos, cell) -> packedWorld.put(pos.asLong(),
-                    (byte) (cell.loaded ? cell.rail ? 2 : 1 : 0)));
-            packedWorld.defaultReturnValue((byte) 0);
-            return new TerrainMesh(Long2ObjectMaps.unmodifiable(packedPlacements),
-                    Long2ByteMaps.unmodifiable(packedWorld), Set.copyOf(beacons));
+            return new TerrainMesh(Long2ObjectMaps.unmodifiable(placements),
+                    Long2ByteMaps.unmodifiable(world), Set.copyOf(beacons));
         }
     }
 
-    private record TerrainMesh(Long2ObjectMap<Placement> placements, Long2ByteMap world,
+    record TerrainMesh(Long2ObjectMap<Placement> placements, Long2ByteMap world,
                                Set<BlockPos> beacons) {
         @Nullable Placement placement(BlockPos pos) { return placements.get(pos.asLong()); }
         boolean loadedAndRailFree(BlockPos pos) {
@@ -251,10 +236,11 @@ public final class TerrainRoutePlanner {
         }
     }
 
-    private static void search(TerrainMesh mesh, BlockPos origin, Direction originHeading, int railCap,
+    static void search(TerrainMesh mesh, BlockPos origin, Direction originHeading, int railCap,
                                long generation, int bridgeWidth, boolean parallel, AtomicBoolean cancelled,
                                AtomicBoolean previewRequested,
                                AtomicReference<SearchSnapshot> published) {
+        var probe = new ContinuationProbe(mesh, bridgeWidth, railCap, cancelled, new IdentityHashMap<>());
         int nodeCap = nodeCapFor(railCap);
         long sequence = 1;
         long originHash = bloomHash(origin);
@@ -269,12 +255,12 @@ public final class TerrainRoutePlanner {
         while (!frontier.isEmpty()) {
             if (cancelled.get()) {
                 publish(published, mesh, origin, originHeading, generation, endpoints, completedDepth,
-                        examined, CompletionReason.CANCELLED);
+                        examined, CompletionReason.CANCELLED, probe);
                 return;
             }
             if (examined + frontier.size() > nodeCap) {
                 publish(published, mesh, origin, originHeading, generation, endpoints, completedDepth,
-                        examined, CompletionReason.NODE_LIMIT);
+                        examined, CompletionReason.NODE_LIMIT, probe);
                 return;
             }
             int depth = frontier.get(0).depth;
@@ -285,44 +271,38 @@ public final class TerrainRoutePlanner {
             completedDepth = depth;
             if (depth >= railCap) {
                 publish(published, mesh, origin, originHeading, generation, endpoints, completedDepth,
-                        examined, CompletionReason.RAIL_CAP);
+                        examined, CompletionReason.RAIL_CAP, probe);
                 return;
             }
             if (previewRequested.getAndSet(false)) {
                 publish(published, mesh, origin, originHeading, generation, endpoints, completedDepth,
-                        examined, CompletionReason.SEARCHING);
+                        examined, CompletionReason.SEARCHING, probe);
             }
 
             final List<Node> layer = frontier;
             IntStream parents = IntStream.range(0, layer.size());
             if (parallel) parents = parents.parallel();
             List<List<Candidate>> batches = parents
-                    .mapToObj(index -> expand(mesh, layer.get(index), bridgeWidth, cancelled)).toList();
+                    .mapToObj(index -> expand(mesh, layer.get(index), bridgeWidth, cancelled, depth == 0)).toList();
             List<Node> next = new ArrayList<>();
             for (List<Candidate> batch : batches) {
                 for (Candidate candidate : batch) {
                     if (!visited.add(candidate.key)) continue;
-                    long hash = bloomHash(candidate.pos);
-                    Node child = new Node(candidate.pos, candidate.direction, depth + 1, candidate.parent,
-                            candidate.supportPositions, candidate.bridgeRun, candidate.hasTurn,
-                            candidate.straightSinceTurn, sequence++,
-                            candidate.parent.ancestryBloomA | bloomBitA(hash),
-                            candidate.parent.ancestryBloomB | bloomBitB(hash));
-                    next.add(child);
+                    next.add(candidate.toNode(sequence++));
                 }
             }
             frontier = List.copyOf(next);
         }
         publish(published, mesh, origin, originHeading, generation, endpoints, completedDepth,
-                examined, CompletionReason.EXHAUSTED);
+                examined, CompletionReason.EXHAUSTED, probe);
     }
 
     private static List<Candidate> expand(TerrainMesh mesh, Node current, int bridgeWidth,
-                                          AtomicBoolean cancelled) {
+                                          AtomicBoolean cancelled, boolean forwardOnly) {
         if (cancelled.get()) return List.of();
         List<Candidate> result = new ArrayList<>(8);
         for (Direction direction : Direction.Plane.HORIZONTAL) {
-            if (current.parent == null && direction != current.incoming) continue;
+            if (forwardOnly && direction != current.incoming) continue;
             if (direction == current.incoming.getOpposite()) continue;
             for (int dy = -1; dy <= 1; dy++) {
                 BlockPos next = current.pos.relative(direction).offset(0, dy, 0).immutable();
@@ -340,6 +320,37 @@ public final class TerrainRoutePlanner {
             }
         }
         return result;
+    }
+
+    // Probe the frozen mesh, retaining the inbound route as occupied track. As in a new
+    // survey, the first rail must follow the Beetle's arrival heading. Only landings count.
+    private record ContinuationProbe(TerrainMesh mesh, int bridgeWidth, int horizon, AtomicBoolean cancelled,
+                                     IdentityHashMap<Node, Integer> scores) {
+        int score(Node endpoint) {
+            // Previews and final selection share the same immutable terrain and endpoint histories.
+            return scores.computeIfAbsent(endpoint, this::measure);
+        }
+
+        private int measure(Node endpoint) {
+            int best = 0;
+            var pending = new ArrayDeque<Node>();
+            pending.push(endpoint);
+            for (int i = 0; i < horizon * PROBE_NODES_PER_RAIL && !pending.isEmpty() && !cancelled.get(); i++) {
+                Node current = pending.pop();
+                for (Candidate step : expand(mesh, current, bridgeWidth, cancelled, current == endpoint)) {
+                    if (step.pos.getY() != current.pos.getY()
+                            && levelBridgeRequired(mesh, current.pos, step.direction)) continue;
+                    int length = current.depth + 1 - endpoint.depth;
+                    if (step.bridgeRun == 0) best = Math.max(best, length);
+                    if (best == horizon) return horizon;
+                    if (length < horizon) pending.push(step.toNode(0));
+                }
+            }
+            // A proven full leg always wins. For partial legs, favour onward room without
+            // recommending a two-rail hop simply to postpone nearly the entire journey.
+            if (best >= 8) return Math.max(4, Math.min(best, 4 * endpoint.depth) / 8 * 8);
+            return Integer.highestOneBit(Math.min(endpoint.depth, best));
+        }
     }
 
     private static boolean geometryAllowed(Node current, Direction direction, int dy) {
@@ -407,7 +418,7 @@ public final class TerrainRoutePlanner {
     private static void publish(AtomicReference<SearchSnapshot> target, TerrainMesh mesh,
                                 BlockPos origin, Direction heading,
                                 long generation, Map<BlockPos, Node> endpoints, int depth, int examined,
-                                CompletionReason reason) {
+                                CompletionReason reason, ContinuationProbe probe) {
         List<BeaconPath> beaconPaths = mesh.beacons().stream()
                 .map(beacon -> shortestBeaconPath(beacon, endpoints.values()))
                 .filter(java.util.Objects::nonNull)
@@ -419,7 +430,8 @@ public final class TerrainRoutePlanner {
                 .map(path -> path.endpoint.pos).collect(java.util.stream.Collectors.toSet());
         List<Node> surveyEndpoints = endpoints.values().stream()
                 .filter(node -> !reservedEndpoints.contains(node.pos)).toList();
-        List<Node> diverse = RouteDiversitySelector.select(origin, surveyEndpoints, node -> node.pos, 3, 7);
+        List<Node> diverse = RouteDiversitySelector.select(origin, surveyEndpoints, node -> node.pos, 3, 7,
+                probe::score, probe.horizon);
         List<RouteProposal> result = new ArrayList<>(diverse.size() + beaconPaths.size());
         for (Node endpoint : diverse) {
             result.add(proposal(result.size(), generation, origin, heading, endpoint, RouteKind.SURVEY, null));
@@ -717,11 +729,10 @@ public final class TerrainRoutePlanner {
                 && state.getFluidState().isEmpty() && !state.hasBlockEntity();
     }
 
-    private record Placement(List<BlockPos> supportPositions, boolean bridge) {
-        private Placement { supportPositions = List.copyOf(supportPositions); }
+    record Placement(List<BlockPos> supportPositions, boolean bridge) {
+        Placement { supportPositions = List.copyOf(supportPositions); }
     }
     private record MeshPoint(BlockPos pos, int depth) {}
-    private record WorldCell(boolean loaded, boolean rail) {}
     private record BeaconPath(BlockPos beacon, Node endpoint) {}
     private record Key(BlockPos pos, Direction incoming, int bridgeRun,
                        boolean hasTurn, int straightSinceTurn) {}
@@ -734,7 +745,14 @@ public final class TerrainRoutePlanner {
             boolean hasTurn,
             int straightSinceTurn,
             Key key
-    ) {}
+    ) {
+        Node toNode(long sequence) {
+            long hash = bloomHash(pos);
+            return new Node(pos, direction, parent.depth + 1, parent, supportPositions, bridgeRun,
+                    hasTurn, straightSinceTurn, sequence,
+                    parent.ancestryBloomA | bloomBitA(hash), parent.ancestryBloomB | bloomBitB(hash));
+        }
+    }
     private record Node(
             BlockPos pos,
             Direction incoming,

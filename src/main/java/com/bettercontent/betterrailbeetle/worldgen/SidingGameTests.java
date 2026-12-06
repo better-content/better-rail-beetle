@@ -62,6 +62,11 @@ public final class SidingGameTests {
             var freight = (MinecartChest) level.getEntity(marker.vehicleId(level, 2));
             helper.assertTrue(beetle != null && passenger != null && freight != null, "All three vehicles must exist");
             helper.assertTrue(CreateCompat.isInSameConsist(beetle, passenger) && CreateCompat.isInSameConsist(beetle, freight), "Both trailing carts must be coupled");
+            var controller = passenger.getCapability(com.simibubi.create.content.contraptions.minecart.capability.CapabilityMinecartController.MINECART_CONTROLLER_CAPABILITY).orElseThrow(IllegalStateException::new);
+            helper.assertTrue(!controller.hasContraptionCoupling(true) && !controller.hasContraptionCoupling(false),
+                    "Passenger cart must have two ordinary, renderable Create couplings");
+            helper.assertTrue(Math.abs(beetle.distanceTo(passenger) - 2) < 0.1 && Math.abs(passenger.distanceTo(freight) - 2) < 0.1,
+                    "Parked carts must have short handheld coupling spacing");
             helper.assertTrue(beetle.noseHeading() == heading && beetle.brakeApplied(), "Found Beetle must face the exit with brakes on");
             helper.assertTrue(beetle.railCount() == 64 && beetle.supportCount() == 64 && beetle.inventory().getStackInSlot(2).getCount() == 16 && beetle.fuelTicks() == 0,
                     "Unclaimed Beetle must not burn its working supplies");
@@ -74,6 +79,9 @@ public final class SidingGameTests {
             var passengerStart = passenger.position();
             var freightStart = freight.position();
             var player = helper.makeMockPlayer();
+            passenger.interact(player, net.minecraft.world.InteractionHand.MAIN_HAND);
+            helper.assertTrue(player.getVehicle() == passenger, "Passenger cart must accept a rider");
+            player.stopRiding();
             player.setPos(beetle.getX(), beetle.getY()+1, beetle.getZ());
             beetle.interact(player, net.minecraft.world.InteractionHand.MAIN_HAND);
             helper.startSequence()
