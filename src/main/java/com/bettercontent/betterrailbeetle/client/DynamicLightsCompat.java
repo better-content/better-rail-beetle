@@ -2,8 +2,8 @@ package com.bettercontent.betterrailbeetle.client;
 
 import com.bettercontent.betterrailbeetle.RailBeetleRegistries;
 import com.bettercontent.betterrailbeetle.entity.RailBeetleEntity;
-import dev.lambdaurora.lambdynlights.api.DynamicLightHandler;
-import dev.lambdaurora.lambdynlights.api.DynamicLightHandlers;
+import toni.sodiumdynamiclights.api.DynamicLightHandler;
+import toni.sodiumdynamiclights.api.DynamicLightHandlers;
 
 final class DynamicLightsCompat {
     private DynamicLightsCompat() {}

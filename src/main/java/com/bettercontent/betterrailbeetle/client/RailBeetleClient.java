@@ -64,7 +64,7 @@ public final class RailBeetleClient {
             event.enqueueWork(() -> {
                 MenuScreens.register(RailBeetleRegistries.RAIL_BEETLE_MENU.get(), RailBeetleScreen::new);
                 MenuScreens.register(RailBeetleRegistries.REMOTE_BEETLE_MENU.get(), RemoteBeetleScreen::new);
-                if (ModList.get().isLoaded("sodiumdynamiclights")) DynamicLightsCompat.register();
+                if (ModList.get().isLoaded("sodium_dynamic_lights")) DynamicLightsCompat.register();
             });
         }
     }

@@ -119,14 +119,14 @@ dependencies {
     // Forge wrapper embeds the runtime common JAR but does not expose its compile API.
     compileOnly("io.github.llamalad7:mixinextras-common:0.5.4")
     testImplementation("io.github.llamalad7:mixinextras-common:0.5.4")
-    compileOnly(deobf("curse.maven:sodiumdynamiclights-551736:6044481"))
-    compileOnly(deobf("curse.maven:goety-586095:8087429"))
+    compileOnly(deobf("curse.maven:sodiumdynamiclights-551736:10148784"))
+    compileOnly(deobf("curse.maven:goety-586095:9943040"))
 
     if (includeCaveIntegrationRuntime.get()) {
         runtimeOnly(deobf("curse.maven:citadel-331936:7476570"))
         runtimeOnly(deobf("curse.maven:alexs-caves-924854:5848216"))
         runtimeOnly(deobf("curse.maven:yungs-api-421850:5769971"))
-        runtimeOnly(deobf("curse.maven:yungs-better-caves-340583:8686226"))
+        runtimeOnly(deobf("curse.maven:yungs-better-caves-340583:10245873"))
     }
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")

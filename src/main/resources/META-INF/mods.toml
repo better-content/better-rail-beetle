@@ -31,9 +31,9 @@ ordering="AFTER"
 side="BOTH"
 
 [[dependencies.${modId}]]
-modId="sodiumdynamiclights"
+modId="sodium_dynamic_lights"
 mandatory=false
-versionRange="[1.0.9,)"
+versionRange="[2.0.0,3)"
 ordering="AFTER"
 side="CLIENT"
 
@@ -61,14 +61,14 @@ side="BOTH"
 [[dependencies.${modId}]]
 modId="pneumaticcraft"
 mandatory=false
-versionRange="[6.0.22,)"
+versionRange="[6.0.23,)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.${modId}]]
 modId="goety"
 mandatory=false
-versionRange="[2.5.53.1,2.5.54)"
+versionRange="[2.5.61.1,2.5.62)"
 ordering="AFTER"
 side="BOTH"
 

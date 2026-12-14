@@ -73,7 +73,7 @@ final class RailBeetleResourceTest {
     @Test void allPowerProvidersRemainOptional() throws IOException {
         String metadata = resource("/META-INF/mods.toml");
         for (String mod : new String[]{"create", "powergrid", "ars_nouveau", "bloodmagic",
-                "pneumaticcraft", "goety", "malum", "sodiumdynamiclights"}) {
+                "pneumaticcraft", "goety", "malum", "sodium_dynamic_lights"}) {
             int start = metadata.indexOf("modId=\"" + mod + "\"");
             assertTrue(start >= 0, "missing optional metadata for " + mod);
             assertTrue(metadata.substring(start, Math.min(metadata.length(), start + 180)).contains("mandatory=false"),
